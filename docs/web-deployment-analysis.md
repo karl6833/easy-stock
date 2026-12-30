@@ -467,6 +467,27 @@ sudo apt-get install -y \
 
 ## 5. 部署后验收清单
 
+### 5.1 只读烟雾测试脚本
+
+仓库提供 `scripts/smoke-web-market-monitor.mjs`（Node，无第三方依赖，只读不修改数据），覆盖基础健康、行情总览、趋势题材/短线连板、监控中心、SSE/WebSocket 首帧：
+
+```bash
+# 后端直连（开发环境）
+node scripts/smoke-web-market-monitor.mjs --base http://127.0.0.1:20081
+
+# 经 Vite preview 反代验证同源部署
+node scripts/smoke-web-market-monitor.mjs --base http://127.0.0.1:20073 --group 基础,推送
+
+# 经 Nginx 部署站点验证（启用 API Token 时传 token；期待东财桥生效时加 --expect-bridge）
+node scripts/smoke-web-market-monitor.mjs --base https://stock.example.com --token "$A_STOCK_TOKEN" --expect-bridge
+```
+
+- 输出每项 `PASS / WARN / FAIL`、HTTP 状态、耗时、`meta.source` / `fallback_reason` / 条数摘要。
+- 有 `FAIL` 时退出码为 1；`--strict` 时 `WARN` 也视为失败；`--group 基础,行情总览,短线题材,监控中心,推送` 可按需筛选。
+- 资金分时/价格分时在无桥接或上游失败时会降级到 `local:sector-flow-samples`，普通模式标 `WARN`，加 `--expect-bridge` 时标 `FAIL`，便于验证 Electron/Xvfb 桥接效果。
+
+### 5.2 手工验收清单
+
 1. 健康检查：`GET /api/health` 返回 `ok: true`。
 2. 数据源健康：`GET /api/v1/sources` 查看 短线侠、沪深 K 线、东财、新浪、腾讯、财联社 的状态与失败原因。
 3. 浏览器访问公网域名：
@@ -497,6 +518,6 @@ sudo apt-get install -y \
 3. **前端 API 基址支持相对路径 + 同源构建**（P1）— ✅ 已完成
 4. **Linux 部署脚本与 systemd/Nginx 示例**（P1，可放入 `deploy/`）— ✅ 已提供示例文件
 5. **东财无桌面桥降级实测报告 + 可选 headless Chromium 桥接服务**（P1/P2）— ✅ Electron + Xvfb 桥接服务已实现并含单测；服务器实机观察待做
-6. **「市场与盯盘」关键接口 Linux 实机烟雾测试脚本**（P2，可复用现有 live tests）— 待做
+6. **「市场与盯盘」关键接口 Linux 实机烟雾测试脚本**（P2，可复用现有 live tests）— ✅ 已实现 `scripts/smoke-web-market-monitor.mjs`
 
 以上文档基于当前分支 `pi` 源码分析，后续开发可直接按章节定位文件与改造点。
