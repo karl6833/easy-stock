@@ -15,12 +15,16 @@
 > ```bash
 > cd /home/pi/prog/easy-stock
 >
-> # 首次或改代码后：构建并启动桥接 + 后端 + 前端
-> scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env --build
+> # 首次：从模板生成本地 env（已有 tmp/easy-stock.env 可跳过），填入两个固定 Token
+> cp .env.example tmp/easy-stock.env
+> chmod 600 tmp/easy-stock.env
 >
-> # 日常启动 / 查看状态 / 停止
-> scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env
-> scripts/web-stack.sh status --env-file /home/pi/tmp/easy-stock-bridge.env
+> # 首次或改代码后：构建并启动桥接 + 后端 + 前端
+> scripts/web-stack.sh start --build
+>
+> # 日常启动 / 查看状态 / 停止（脚本自动加载 tmp/easy-stock.env）
+> scripts/web-stack.sh start
+> scripts/web-stack.sh status
 > scripts/web-stack.sh stop
 > ```
 >
@@ -73,7 +77,15 @@ openssl rand -hex 24   # 作为 A_STOCK_EASTMONEY_PUSH2_BRIDGE_TOKEN
 openssl rand -hex 24   # 作为 A_STOCK_EASTMONEY_SESSION_BRIDGE_TOKEN
 ```
 
-在服务器创建 `/etc/easy-stock.env`（或测试用 `/home/pi/tmp/easy-stock-bridge.env`），`chmod 600`，示例内容：
+本地/内网临时运行推荐使用项目内文件 `tmp/easy-stock.env`（`tmp/` 已加入 `.gitignore`，不会提交）：
+
+```bash
+cp .env.example tmp/easy-stock.env
+chmod 600 tmp/easy-stock.env
+# 编辑 tmp/easy-stock.env，把两个 *_BRIDGE_TOKEN 换成 openssl rand -hex 24 的固定值
+```
+
+`scripts/web-stack.sh` 的环境文件优先级：`--env-file` / `A_STOCK_STACK_ENV` > `tmp/easy-stock.env` > `/etc/easy-stock.env`。正式多用户/服务器常驻部署仍建议使用 `/etc/easy-stock.env`（从 `deploy/easy-stock.env.example` 复制）。示例内容：
 
 ```bash
 # 后端
@@ -128,33 +140,24 @@ A_STOCK_EASTMONEY_SESSION_BRIDGE_TOKEN=<固定随机值2>
 ```bash
 cd /home/pi/prog/easy-stock
 
-# 首次或改代码后：强制构建后端二进制 + frontend/dist，再启动全部
-scripts/web-stack.sh start --env-file /etc/easy-stock.env --build
-
-# 日常启动（已有构建产物会复用）
-scripts/web-stack.sh start --env-file /etc/easy-stock.env
-
-# 查看状态（桥接/后端/前端 PID + 健康检查）
-scripts/web-stack.sh status --env-file /etc/easy-stock.env
-
-# 停止全部（按脚本记录的 PID/进程组停止）
+# 本地/内网测试：自动读取项目内 tmp/easy-stock.env
+scripts/web-stack.sh start --build   # 首次或改代码后强制构建
+scripts/web-stack.sh start           # 日常启动（复用已有构建产物）
+scripts/web-stack.sh status
 scripts/web-stack.sh stop
+scripts/web-stack.sh restart
 
-# 重启
+# 正式服务器：显式指定 /etc/easy-stock.env
+scripts/web-stack.sh start --env-file /etc/easy-stock.env --build
+scripts/web-stack.sh status --env-file /etc/easy-stock.env
 scripts/web-stack.sh restart --env-file /etc/easy-stock.env
-```
-
-测试环境若使用临时 env 文件：
-
-```bash
-scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env --build
 ```
 
 ### 4.2 选项
 
 | 选项 | 说明 |
 | --- | --- |
-| `--env-file PATH` | 指定环境变量文件；未指定时若存在 `/etc/easy-stock.env` 会自动加载，也可用环境变量 `A_STOCK_STACK_ENV` |
+| `--env-file PATH` | 指定环境变量文件；未指定时自动查找 `tmp/easy-stock.env` → `/etc/easy-stock.env`，也可用环境变量 `A_STOCK_STACK_ENV` 指定 |
 | `--build` | 强制重新构建后端和前端（默认仅在二进制或 `frontend/dist/index.html` 不存在时构建） |
 | `--no-bridge` | 不启动 Electron 桥接，不要求桥接 Token；后端走直连降级 |
 | `--no-frontend` | 只启动桥接/后端，不启动前端 |
@@ -384,6 +387,8 @@ TMPDIR=/home/pi/tmp/desktop-test-tmp NODE_ENV=test npm --workspace desktop test
 
 | 文件 | 说明 |
 | --- | --- |
+| `.env.example` | 本地/内网临时运行环境变量模板（复制为 `tmp/easy-stock.env`） |
+| `tmp/easy-stock.env` | 个人本地环境变量文件（已 gitignore，脚本自动加载） |
 | `scripts/web-stack.sh` | 一键启停/状态/日志 |
 | `scripts/smoke-web-market-monitor.mjs` | 市场与盯盘烟雾验收脚本 |
 | `desktop/eastmoney-bridge-service.cjs` | Electron/Xvfb 东财桥接服务入口 |

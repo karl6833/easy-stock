@@ -8,6 +8,8 @@ coverage/
 
 # Local runtime state, databases, browser sessions, and user settings.
 .runtime/
+# 本地临时文件与个人环境变量文件（本地模板见根目录 .env.example）
+tmp/
 *.db
 *.db-shm
 *.db-wal

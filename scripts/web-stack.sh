@@ -8,7 +8,8 @@
 #   scripts/web-stack.sh status
 #   scripts/web-stack.sh logs [bridge|backend|frontend]
 #
-# 默认使用 /etc/easy-stock.env（存在时自动加载）；可用 --env-file 或 A_STOCK_STACK_ENV 指定。
+# 默认优先使用项目内 tmp/easy-stock.env（存在时），其次 /etc/easy-stock.env；
+# 可用 --env-file 或 A_STOCK_STACK_ENV 指定。
 # 前端默认监听 0.0.0.0:20073（A_STOCK_FRONTEND_HOST / A_STOCK_FRONTEND_PORT 可覆盖），
 # 后端默认监听 127.0.0.1:20081（A_STOCK_ADDR 可覆盖）。
 set -Eeuo pipefail
@@ -80,6 +81,10 @@ parse_start_options() {
 }
 
 load_env() {
+  # 本地开发优先读取项目内 tmp/easy-stock.env；其次是系统级 /etc/easy-stock.env。
+  if [[ -z "${ENV_FILE}" && -f "${ROOT_DIR}/tmp/easy-stock.env" ]]; then
+    ENV_FILE="${ROOT_DIR}/tmp/easy-stock.env"
+  fi
   if [[ -z "${ENV_FILE}" && -f /etc/easy-stock.env ]]; then
     ENV_FILE=/etc/easy-stock.env
   fi
