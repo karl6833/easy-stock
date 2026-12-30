@@ -284,6 +284,7 @@ export function App() {
 	const overview = useThemeOverview(config, workspaceMode === 'themes', selectedTradeDate);
 	const themeOverviews = overview.data;
 	const overviewMeta = overview.meta;
+	const liveTradeDate = historicalMode ? (overview.tradeDates[0] || '') : (overviewMeta?.trade_date || overview.tradeDates[0] || '');
 	const foundationState = overview.state;
 	const activeOverviewRef = useRef<{ selection: string; data: ThemeOverview } | null>(null);
 	const previousOverview = activeOverviewRef.current?.selection === activeTheme ? activeOverviewRef.current.data : null;
@@ -717,7 +718,7 @@ export function App() {
 							value={selectedTradeDate}
 							onChange={(event) => setSelectedTradeDate(event.target.value)}
 						>
-							<option value="">实时{overviewMeta?.trade_date ? ` · ${overviewMeta.trade_date}` : ''}</option>
+							<option value="">实时{liveTradeDate ? ` · ${liveTradeDate}` : ''}</option>
 							{overview.tradeDates.map((date) => <option key={date} value={date}>{date}</option>)}
 						</select>
 					) : (
