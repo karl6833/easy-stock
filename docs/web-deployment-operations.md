@@ -10,6 +10,22 @@
 
 > 架构与可行性分析、东财 push2 / `nid18` 数据清单见 [web-deployment-analysis.md](./web-deployment-analysis.md)。
 
+> **内网临时运行（不需要 Nginx / systemd）最短路径：**
+>
+> ```bash
+> cd /home/pi/prog/easy-stock
+>
+> # 首次或改代码后：构建并启动桥接 + 后端 + 前端
+> scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env --build
+>
+> # 日常启动 / 查看状态 / 停止
+> scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env
+> scripts/web-stack.sh status --env-file /home/pi/tmp/easy-stock-bridge.env
+> scripts/web-stack.sh stop
+> ```
+>
+> 启动后内网浏览器访问 `http://服务器内网IP:20073` 即可；后端由 Vite preview 的 `/api` 代理访问，不需要 Nginx。Node.js 负责前端预览与 Electron 桥接，Go 负责后端。
+
 ## 1. 组件与默认端口
 
 ```text
