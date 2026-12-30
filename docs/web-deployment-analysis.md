@@ -270,6 +270,32 @@ curl -s http://127.0.0.1:20081/api/v1/sources | head
 
 ---
 
+### 3.5 一键启停脚本（测试 / 单机服务器）
+
+新增 `scripts/web-stack.sh`，一次管理 Electron/Xvfb 桥接 + Go 后端 + Vite 静态前端预览（前后端与桥接的 PID、日志都在 `.runtime/web-stack/`）：
+
+```bash
+# 首次或代码变更后（会构建后端二进制与 frontend/dist）
+scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env --build
+
+# 日常启动/查看状态/停止/重启
+scripts/web-stack.sh start --env-file /home/pi/tmp/easy-stock-bridge.env
+scripts/web-stack.sh status --env-file /home/pi/tmp/easy-stock-bridge.env
+scripts/web-stack.sh stop
+scripts/web-stack.sh restart --env-file /home/pi/tmp/easy-stock-bridge.env
+
+# 查看日志（bridge/backend/frontend；不带参数显示日志目录）
+scripts/web-stack.sh logs bridge
+scripts/web-stack.sh logs backend
+scripts/web-stack.sh logs frontend
+```
+
+- 默认前端监听 `0.0.0.0:20073`（`A_STOCK_FRONTEND_HOST/PORT` 可改），后端 `127.0.0.1:20081`（`A_STOCK_ADDR` 可改）；前端通过 Vite preview 的 `/api` 代理访问后端，后端统一走桥接。
+- `--env-file` 指定桥接 Token/端口/数据目录环境变量；不传时默认读取 `/etc/easy-stock.env`（存在时）或 `A_STOCK_STACK_ENV`。
+- 只启动后端（例如排查问题）：`scripts/web-stack.sh start --env-file ... --no-bridge --no-frontend`；不想用桥接时加 `--no-bridge`。
+- `stop` 只停止脚本自己启动的进程（按 `.runtime/web-stack/pids`）；如果某些进程是之前手工启动的，需先手动停止（Ctrl+C / kill）再使用脚本。
+- 脚本启动时会做健康检查：桥接 `/health`（带 Token）、后端 `/api/health`、前端首页；失败会打印对应日志尾部并清理已启动组件。
+
 ## 4. 必须改造 / 建议改造清单
 
 ### 4.1 P0：远程 Origin 校验

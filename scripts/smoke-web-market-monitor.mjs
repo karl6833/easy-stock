@@ -336,9 +336,9 @@ async function main() {
   const failures = results.filter((item) => item.status === 'FAIL');
   const warnings = results.filter((item) => item.status === 'WARN');
   console.log(`\n[smoke] 共 ${results.length} 项：PASS ${results.length - failures.length - warnings.length}，WARN ${warnings.length}，FAIL ${failures.length}`);
-  if (failures.length || (options.strict && warnings.length)) {
-    process.exitCode = 1;
-  }
+  const exitCode = failures.length || (options.strict && warnings.length) ? 1 : 0;
+  // 显式退出，避免 Node 的 keep-alive HTTP/WebSocket 句柄在输出结束后继续挂住进程。
+  process.exit(exitCode);
 }
 
 main().catch((error) => {
