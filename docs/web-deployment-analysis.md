@@ -415,7 +415,7 @@ curl -s http://127.0.0.1:20081/api/v1/sources | head
 **已实现（Electron + Xvfb 最小桥接服务）：**
 
 1. 新增 `desktop/eastmoney-bridge-service.cjs`（**不启动完整 `desktop/main.cjs`**）：`app.whenReady()` 后只启动 `createEastmoneyPush2Bridge` 与 `createEastmoneySessionBridge`，复用现有模块；通过 `window-all-closed` 保持后台驻留，收到 `SIGINT/SIGTERM` 时关闭桥接并退出；不加载窗口/更新器/其他浏览器桥。
-2. Electron 运行参数：`app.setName('easy-stock')`；默认 `userData` 为 `~/.config/easy-stock-electron-bridge`，可用 `A_STOCK_ELECTRON_USER_DATA` 覆盖（生产建议 `/var/lib/easy-stock/electron-bridge`）；支持 `A_STOCK_ELECTRON_DISABLE_GPU=1`、`A_STOCK_ELECTRON_DISABLE_DEV_SHM=1` 两个可选开关。
+2. Electron 运行参数：`app.setName('easy-stock')`；默认 `userData` 为 `~/.config/easy-stock-electron-bridge`，可用 `A_STOCK_ELECTRON_USER_DATA` 覆盖（生产建议 `/var/lib/easy-stock/electron-bridge`）；**默认禁用硬件加速**（Xvfb 无硬件 GPU，需要 GPU 时设 `A_STOCK_ELECTRON_DISABLE_GPU=0`）；`A_STOCK_ELECTRON_DISABLE_DEV_SHM=1` 可选。
 3. 固定端口/Token：两个桥接模块新增可选 `port` / `token` 参数；服务读取 `A_STOCK_EASTMONEY_PUSH2_BRIDGE_PORT`（默认 `20091`）、`A_STOCK_EASTMONEY_SESSION_BRIDGE_PORT`（默认 `20092`）以及两个 `*_BRIDGE_TOKEN`（启动时强制要求非空，生成方式：`openssl rand -hex 24`）。`deploy/easy-stock.env.example` 中已有与后端共享的变量模板。
 4. systemd 用专用非 root 用户启动：见 `deploy/easy-stock-bridge.service.example`（`xvfb-run -a -s "-screen 0 1280x1024x24" /opt/easy-stock/node_modules/.bin/electron /opt/easy-stock/desktop/eastmoney-bridge-service.cjs`），启用 `PrivateTmp=true` 保证 Xvfb 可写临时目录。
 5. 与后端关系：后端只监听 `127.0.0.1:20081` 并读取同一份 `/etc/easy-stock.env` 中的 `*_BRIDGE_URL/TOKEN`；桥接服务未就绪时后端自动退回直连降级，桥接恢复后自动生效（后端每次请求按配置访问桥接地址）。

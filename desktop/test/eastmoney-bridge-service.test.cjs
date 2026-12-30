@@ -26,6 +26,7 @@ test('bridge service config uses fixed defaults and validates env', () => {
   assert.equal(defaults.session.port, 20092);
   assert.equal(defaults.push2.token, '');
   assert.equal(defaults.session.token, '');
+  assert.equal(defaults.disableGpu, true);
   assert.match(defaults.userData, /easy-stock-electron-bridge$/);
 
   const custom = parseBridgeServiceConfig({
@@ -44,6 +45,8 @@ test('bridge service config uses fixed defaults and validates env', () => {
     disableGpu: true,
     disableDevShm: true,
   });
+
+  assert.equal(parseBridgeServiceConfig({ A_STOCK_ELECTRON_DISABLE_GPU: '0' }).disableGpu, false);
 
   assert.throws(
     () => parseBridgeServiceConfig({
