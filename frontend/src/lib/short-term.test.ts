@@ -147,6 +147,18 @@ describe('short-term theme helpers', () => {
 		expect(stocks[0].role).toBe('高度龙头候选');
 		expect(stocks.find((item) => item.symbol === '300010.SZ')?.leader_score).toBe(46);
 	});
+
+	it('replays historical quotes and metrics as of the selected date', () => {
+		const map = themeMap([stock('600001.SH', '测试股', 9.9, 100_000_000)]);
+		const raw = makeHistory('600001.SH', [...Array(20).fill(0), 2, 10, -5], 100_000_000);
+		const asOf = raw[20].time.slice(0, 10);
+		const stocks = buildThemeStocks(map, {}, { '600001.SH': raw }, asOf);
+
+		expect(stocks[0].price).toBeCloseTo(raw[20].close);
+		expect(stocks[0].change_percent).toBeCloseTo(2);
+		expect(stocks[0].live).toBe(false);
+		expect(stocks[0].metrics.history_days).toBe(21);
+	});
 });
 
 function themeMap(primary: ReturnType<typeof stock>[], secondary: ReturnType<typeof stock>[] = []): SectorMap {

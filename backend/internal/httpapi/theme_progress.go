@@ -47,6 +47,7 @@ func (s *Server) progressiveThemeOverview(w http.ResponseWriter, r *http.Request
 	}
 	value := c.value
 	c.mu.Unlock()
+	value.TradeDates = s.themeHistoryDates(r.Context())
 	writeJSON(w, http.StatusOK, value)
 }
 

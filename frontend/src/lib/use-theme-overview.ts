@@ -4,6 +4,13 @@ import { BackendConfig, SourceMeta, ThemeOverview, requestJSON } from './backend
 export type ThemeProgress = {
 	data: ThemeOverview[]; meta: SourceMeta; revision: number; refresh_id: string;
 	refreshing: boolean; stage: string; steps: Record<string, string>; errors: Record<string, string>;
+	trade_dates?: string[];
+};
+
+type ThemeOverviewHistoryResponse = {
+	data: ThemeOverview[];
+	meta: SourceMeta;
+	trade_dates?: string[];
 };
 
 function waitForPoll(ms: number, signal: AbortSignal) {
@@ -14,21 +21,50 @@ function waitForPoll(ms: number, signal: AbortSignal) {
 	});
 }
 
-export function useThemeOverview(config: BackendConfig | null, active: boolean) {
+function historyProgress(result: ThemeOverviewHistoryResponse): ThemeProgress {
+	return {
+		data: result.data || [],
+		meta: result.meta,
+		revision: 0,
+		refresh_id: '',
+		refreshing: false,
+		stage: 'history',
+		steps: {},
+		errors: {},
+		trade_dates: result.trade_dates || [],
+	};
+}
+
+export function useThemeOverview(config: BackendConfig | null, active: boolean, tradeDate = '') {
 	const [value, setValue] = useState<ThemeProgress | null>(null);
 	const [error, setError] = useState('');
 	const [fetching, setFetching] = useState(false);
 	const controller = useRef<AbortController | null>(null);
 	const flight = useRef<Promise<ThemeOverview[]> | null>(null);
+	const loadedKey = useRef('');
 	const run = useCallback((force: boolean): Promise<ThemeOverview[]> => {
 		if (!config || !active) return Promise.resolve([]);
 		if (flight.current) return flight.current;
+		const requestKey = tradeDate || '__live__';
+		if (loadedKey.current !== requestKey) {
+			loadedKey.current = requestKey;
+			setValue(null);
+			setError('');
+		}
 		const abort = new AbortController(); controller.current = abort;
 		setError(''); setFetching(true);
 		const operation = (async () => {
-			let refreshID = ''; let previousRevision = -1; let delay = 800;
 			const timeout = setTimeout(() => abort.abort('timeout'), 30_000);
 			try {
+				if (tradeDate) {
+					const params = new URLSearchParams({ trade_date: tradeDate });
+					const result = await requestJSON<ThemeOverviewHistoryResponse>(config, `/api/v1/themes/overview?${params}`, { signal: abort.signal });
+					if (abort.signal.aborted) return [];
+					const progress = historyProgress(result);
+					setValue(progress);
+					return progress.data;
+				}
+				let refreshID = ''; let previousRevision = -1; let delay = 800;
 				for (;;) {
 					const params = new URLSearchParams({ delivery: 'progressive' });
 					if (refreshID) params.set('refresh_id', refreshID); else if (force) params.set('refresh', '1');
@@ -54,12 +90,12 @@ export function useThemeOverview(config: BackendConfig | null, active: boolean) 
 		})();
 		flight.current = operation;
 		return operation;
-	}, [config, active]);
+	}, [config, active, tradeDate]);
 	useEffect(() => {
 		if (active) void run(false);
 		return () => { controller.current?.abort(); controller.current = null; flight.current = null; };
-	}, [active, run]);
+	}, [active, tradeDate, run]);
 	const refresh = useCallback(() => run(true), [run]);
 	const state = fetching ? 'loading' : error ? (value?.data.length ? 'partial' : 'error') : value ? 'ready' : 'idle';
-	return { data: value?.data || [], meta: value?.meta || null, state, fetching, error, refresh } as const;
+	return { data: value?.data || [], meta: value?.meta || null, tradeDates: value?.trade_dates || [], state, fetching, error, refresh } as const;
 }

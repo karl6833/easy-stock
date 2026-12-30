@@ -102,7 +102,7 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 | `stock-research.db` | 个股研究任务、证据快照版本、阶段检查点、报告复用索引与条件核验 |
 | `portfolio-inspections.db` | 持仓巡检、组合报告与明日预期任务 |
 | `market-emotion.db` | 情绪历史和同步状态 |
-| `theme-radar.db` | 开盘啦题材 / 涨停快照与渐进加载缓存 |
+| `theme-radar.db` | 开盘啦题材 / 涨停快照、历史交易日回放表（`duanxianxia_theme_history`）与渐进加载缓存 |
 | `settings.json` 与用量记录 | 应用设置、模型连接配置、复盘配置与 Token 统计 |
 | Hermes / Codex Home | 应用管理的 Agent 配置、Skills、运行时会话与历史；Hermes 资料记忆索引 |
 | 心法目录 / 浏览器会话 / 前端 localStorage | 原文缓存、登录态、对话记录、持仓草稿与界面偏好 |

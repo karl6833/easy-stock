@@ -100,6 +100,37 @@ func (c *Client) Fetch(ctx context.Context, leaderThemeLimit int) (Snapshot, err
 	}, nil
 }
 
+// FetchRotation returns the complete 20-trading-day theme ranking matrix.
+func (c *Client) FetchRotation(ctx context.Context) (Rotation, error) {
+	var rotation rotationResponse
+	if err := c.postForm(ctx, "/req/getPlateRotatData", url.Values{
+		"from":  {"kaipan"},
+		"days":  {"20"},
+		"dates": {""},
+	}, &rotation); err != nil {
+		return Rotation{}, err
+	}
+	return rotation.matrix()
+}
+
+// FetchLeaders returns one theme's leader stocks for every trade date upstream reports.
+func (c *Client) FetchLeaders(ctx context.Context, plateCode string) (map[string][]Leader, error) {
+	plateCode = strings.TrimSpace(plateCode)
+	if plateCode == "" {
+		return nil, fmt.Errorf("plate code is required")
+	}
+	var response leadersResponse
+	if err := c.postForm(ctx, "/req/getLongByPlate", url.Values{
+		"platecode": {plateCode},
+		"from":      {"kaipan"},
+		"days":      {"20"},
+		"dates":     {""},
+	}, &response); err != nil {
+		return nil, err
+	}
+	return response.leadersByDate()
+}
+
 func (c *Client) FetchLimitUpPool(ctx context.Context) (LimitUpPoolSnapshot, error) {
 	dataBaseURL := c.baseURL
 	var source struct {

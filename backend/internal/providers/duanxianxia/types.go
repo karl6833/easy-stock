@@ -31,10 +31,30 @@ type Theme struct {
 	Name          string      `json:"name"`
 	Rank          int         `json:"rank"`
 	Strength      float64     `json:"strength"`
+	ChangePercent float64     `json:"change_percent,omitempty"`
 	History       []RankPoint `json:"history,omitempty"`
 	Leaders       []Leader    `json:"leaders,omitempty"`
 	LeadersLoaded bool        `json:"leaders_loaded,omitempty"`
 	NoLeaders     bool        `json:"no_leaders,omitempty"`
+}
+
+// Rotation is the complete 20-trading-day Kaipanla theme ranking matrix.
+type Rotation struct {
+	TradeDates []string      `json:"trade_dates"`
+	Days       []RotationDay `json:"days"`
+}
+
+type RotationDay struct {
+	TradeDate string  `json:"trade_date"`
+	Themes    []Theme `json:"themes"`
+}
+
+// HistoryDay is one persisted trading day of the theme radar history table.
+type HistoryDay struct {
+	TradeDate string                              `json:"trade_date"`
+	FetchedAt time.Time                           `json:"fetched_at"`
+	Themes    []Theme                             `json:"themes"`
+	Industry  []foundation.MarketIndustryMomentum `json:"industry,omitempty"`
 }
 
 type Snapshot struct {

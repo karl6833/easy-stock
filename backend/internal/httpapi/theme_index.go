@@ -45,6 +45,10 @@ func (s *Server) themeIndexHandler(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusGone, "题材快照已更新，请刷新题材列表")
 			return
 		}
+		if errors.Is(err, sector.ErrHistoryUnavailable) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"code": "THEME_HISTORY_UNAVAILABLE", "error": "该交易日历史数据尚未入库，请先运行 theme-history-ingest"})
+			return
+		}
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

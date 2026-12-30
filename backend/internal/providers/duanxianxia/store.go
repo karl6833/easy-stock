@@ -75,6 +75,12 @@ func (s *Store) migrate(ctx context.Context) error {
 			last_error TEXT NOT NULL DEFAULT ''
 		);
 		INSERT OR IGNORE INTO duanxianxia_sync_state(id) VALUES (1);
+		CREATE TABLE IF NOT EXISTS duanxianxia_theme_history (
+			trade_date TEXT PRIMARY KEY,
+			fetched_at_ms INTEGER NOT NULL,
+			complete INTEGER NOT NULL DEFAULT 0,
+			payload_json TEXT NOT NULL
+		);
 	`)
 	if err != nil {
 		return fmt.Errorf("migrate theme radar database: %w", err)
@@ -360,6 +366,101 @@ func millisTime(value int64) time.Time {
 		return time.Time{}
 	}
 	return time.UnixMilli(value)
+}
+
+func (s *Store) SaveHistoryDay(ctx context.Context, day HistoryDay, complete bool) error {
+	tradeDate := strings.TrimSpace(day.TradeDate)
+	if tradeDate == "" {
+		return fmt.Errorf("history trade date is required")
+	}
+	if day.FetchedAt.IsZero() {
+		day.FetchedAt = time.Now()
+	}
+	payload, err := json.Marshal(day)
+	if err != nil {
+		return fmt.Errorf("encode theme history day: %w", err)
+	}
+	completeFlag := 0
+	if complete {
+		completeFlag = 1
+	}
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO duanxianxia_theme_history(trade_date, fetched_at_ms, complete, payload_json)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(trade_date) DO UPDATE SET
+			fetched_at_ms=excluded.fetched_at_ms,
+			complete=excluded.complete,
+			payload_json=excluded.payload_json
+	`, tradeDate, day.FetchedAt.UnixMilli(), completeFlag, string(payload))
+	if err != nil {
+		return fmt.Errorf("save theme history day: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) LoadHistoryDay(ctx context.Context, tradeDate string) (HistoryDay, bool, bool, error) {
+	var payload string
+	var complete int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT payload_json, complete FROM duanxianxia_theme_history WHERE trade_date=?
+	`, strings.TrimSpace(tradeDate)).Scan(&payload, &complete)
+	if err == sql.ErrNoRows {
+		return HistoryDay{}, false, false, nil
+	}
+	if err != nil {
+		return HistoryDay{}, false, false, fmt.Errorf("read theme history day: %w", err)
+	}
+	var day HistoryDay
+	if err := json.Unmarshal([]byte(payload), &day); err != nil {
+		return HistoryDay{}, false, false, fmt.Errorf("decode theme history day: %w", err)
+	}
+	return day, complete == 1, true, nil
+}
+
+func (s *Store) HistoryStatus(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT trade_date, complete FROM duanxianxia_theme_history`)
+	if err != nil {
+		return nil, fmt.Errorf("read theme history status: %w", err)
+	}
+	defer rows.Close()
+	status := map[string]bool{}
+	for rows.Next() {
+		var tradeDate string
+		var complete int
+		if err := rows.Scan(&tradeDate, &complete); err != nil {
+			return nil, fmt.Errorf("scan theme history status: %w", err)
+		}
+		status[tradeDate] = complete == 1
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate theme history status: %w", err)
+	}
+	return status, nil
+}
+
+func (s *Store) RecentHistoryDates(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT trade_date FROM duanxianxia_theme_history ORDER BY trade_date DESC LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read theme history dates: %w", err)
+	}
+	defer rows.Close()
+	dates := make([]string, 0, limit)
+	for rows.Next() {
+		var tradeDate string
+		if err := rows.Scan(&tradeDate); err != nil {
+			return nil, fmt.Errorf("scan theme history date: %w", err)
+		}
+		dates = append(dates, tradeDate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate theme history dates: %w", err)
+	}
+	return dates, nil
 }
 
 func (s *Store) LoadOverview(ctx context.Context) ([]byte, error) {

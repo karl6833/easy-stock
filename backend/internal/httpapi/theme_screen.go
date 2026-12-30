@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"easy-stock/backend/internal/foundation"
+	"easy-stock/backend/internal/providers/duanxianxia"
 )
 
 type themeSnapshot struct {
@@ -174,6 +175,7 @@ func (s *Server) themeScreenHandler(w http.ResponseWriter, r *http.Request) {
 	nodeFilter := strings.TrimSpace(r.URL.Query().Get("node"))
 	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	snapshotID := strings.TrimSpace(r.URL.Query().Get("snapshot_id"))
+	historical := duanxianxia.IsHistoricalSnapshotID(snapshotID)
 	phase := r.URL.Query().Get("phase")
 	if phase != "" && phase != "leaders" {
 		writeError(w, http.StatusBadRequest, "invalid phase")
@@ -205,13 +207,24 @@ func (s *Server) themeScreenHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusGone, map[string]string{"code": "SNAPSHOT_EXPIRED", "error": "题材快照已更新，请重新获取"})
 			return
 		}
+		if errors.Is(err, sector.ErrHistoryUnavailable) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"code": "THEME_HISTORY_UNAVAILABLE", "error": "该交易日历史数据尚未入库，请先运行 theme-history-ingest"})
+			return
+		}
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 
-	allCandidates := rankThemeCandidates(flattenThemeCandidates(snapshot.sectorMap))
+	allCandidates := flattenThemeCandidates(snapshot.sectorMap)
+	if !historical {
+		allCandidates = rankThemeCandidates(allCandidates)
+	}
 	filtered := filterThemeCandidates(allCandidates, nodeFilter, lane, query)
-	sortThemeCandidates(filtered, sortBy)
+	if historical {
+		orderHistoricalThemeCandidates(filtered)
+	} else {
+		sortThemeCandidates(filtered, sortBy)
+	}
 	total := len(filtered)
 	totalPages := 0
 	if total > 0 {
@@ -253,6 +266,28 @@ func positiveIntQuery(r *http.Request, name string, fallback int, maximum int) (
 		return 0, fmt.Errorf("%s must be between 1 and %d", name, maximum)
 	}
 	return value, nil
+}
+
+// orderHistoricalThemeCandidates keeps persisted snapshots in source order:
+// Kaipanla leaders first by their original rank, then mapped constituents by
+// symbol. Live quote-based pool ranking is intentionally skipped for history.
+func orderHistoricalThemeCandidates(items []themeCandidate) {
+	sort.SliceStable(items, func(i, j int) bool {
+		leftLeader := strings.TrimSpace(items[i].Stock.RankRole) != "" || items[i].Stock.RankScore > 0
+		rightLeader := strings.TrimSpace(items[j].Stock.RankRole) != "" || items[j].Stock.RankScore > 0
+		if leftLeader != rightLeader {
+			return leftLeader
+		}
+		if leftLeader && rightLeader {
+			if items[i].Stock.RankScore != items[j].Stock.RankScore {
+				return items[i].Stock.RankScore > items[j].Stock.RankScore
+			}
+			if items[i].Stock.RankRole != items[j].Stock.RankRole {
+				return items[i].Stock.RankRole < items[j].Stock.RankRole
+			}
+		}
+		return items[i].Stock.Symbol < items[j].Stock.Symbol
+	})
 }
 
 func validThemeSort(value string) bool {

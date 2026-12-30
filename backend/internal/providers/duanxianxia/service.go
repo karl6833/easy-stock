@@ -221,6 +221,18 @@ func (s *Service) SnapshotByID(ctx context.Context, id string) (Snapshot, bool, 
 		snapshot, _, err := s.Snapshot(ctx)
 		return snapshot, err == nil, err
 	}
+	if date, ok := ParseHistoricalSnapshotID(id); ok {
+		day, _, exists, err := s.store.LoadHistoryDay(ctx, date)
+		if err != nil || !exists {
+			return Snapshot{}, false, err
+		}
+		return Snapshot{
+			ID:        id,
+			TradeDate: day.TradeDate,
+			FetchedAt: day.FetchedAt,
+			Themes:    day.Themes,
+		}, true, nil
+	}
 	return s.store.Get(ctx, id)
 }
 

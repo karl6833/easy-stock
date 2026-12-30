@@ -5,7 +5,7 @@ import { KLineChart } from './KLineChart';
 import './theme-index.css';
 
 const seriesCache = new Map<string, { value: ThemeIndexSeries; expires: number }>();
-export function ThemeIndexPanel({ config, theme, refreshKey }: { config: BackendConfig | null; theme: ThemeOverview | null | undefined; refreshKey: number }) {
+export function ThemeIndexPanel({ config, theme, refreshKey, asOfDate }: { config: BackendConfig | null; theme: ThemeOverview | null | undefined; refreshKey: number; asOfDate?: string }) {
 	const [period, setPeriod] = useState<ThemeIndexPeriod>('day');
 	const [result, setResult] = useState<{ key: string; value: ThemeIndexSeries } | null>(null);
 	const [state, setState] = useState<'loading' | 'ready' | 'error' | 'idle'>('idle');
@@ -38,7 +38,11 @@ export function ThemeIndexPanel({ config, theme, refreshKey }: { config: Backend
 		return () => { clearTimeout(timer); abort.abort(); };
 	}, [config, key, theme?.theme, theme?.snapshot_id, refreshKey, retry]);
 	const series = result?.key === key ? result.value : null;
-	const lines = useMemo(() => aggregateThemeIndex(series?.lines || [], period).slice(period === 'day' ? -45 : -120), [series, period]);
+	const seriesLines = useMemo(() => {
+		const raw = series?.lines || [];
+		return asOfDate ? raw.filter(line => line.time.slice(0, 10) <= asOfDate) : raw;
+	}, [series, asOfDate]);
+	const lines = useMemo(() => aggregateThemeIndex(seriesLines, period).slice(period === 'day' ? -45 : -120), [seriesLines, period]);
 	const latest = lines.at(-1);
 	const label = { day: '日K', week: '周K', month: '月K' }[period];
 	return <section className="theme-index-panel" aria-label="题材指数走势">

@@ -1045,6 +1045,33 @@ a:focus-visible {
 	font-weight: 700;
 }
 
+.market-strip .theme-snapshot-select {
+	margin-left: auto;
+	max-width: 170px;
+	padding: 2px 6px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	color: inherit;
+	font-size: var(--fs-subtitle);
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.history-replay-notice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 1840px;
+	margin: 0 auto 10px;
+	padding: 8px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--theme-surface-strong, rgba(11, 23, 38, 0.84));
+	color: var(--muted);
+	font-size: var(--fs-body);
+}
+
 .source-health-summary {
 	position: relative;
 	cursor: help;

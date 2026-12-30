@@ -285,6 +285,7 @@ func NewServer(config any) *Server {
 			IndustryMomentum:  cfg.MarketOverview,
 			IndustryStocks:    tencentClient,
 			FallbackFillLimit: 16,
+			HistoryKLine:      newKLineChain(cfg.KLinePrimary, cfg.KLineFallback),
 		})
 		defaultSectorMap = radar
 		defaultThemeOverview = radar
@@ -1231,6 +1232,10 @@ func (s *Server) themeOverviewHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "theme overview provider is unavailable")
 		return
 	}
+	if tradeDate := strings.TrimSpace(r.URL.Query().Get("trade_date")); tradeDate != "" {
+		s.historicalThemeOverview(w, r, tradeDate)
+		return
+	}
 	if r.URL.Query().Get("delivery") == "progressive" {
 		s.progressiveThemeOverview(w, r)
 		return
@@ -1242,7 +1247,49 @@ func (s *Server) themeOverviewHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": items, "meta": meta})
+	writeJSON(w, http.StatusOK, map[string]any{"data": items, "meta": meta, "trade_dates": s.themeHistoryDates(r.Context())})
+}
+
+func (s *Server) historicalThemeOverview(w http.ResponseWriter, r *http.Request, tradeDate string) {
+	if _, err := time.Parse(time.DateOnly, tradeDate); err != nil {
+		writeError(w, http.StatusBadRequest, "trade_date must be YYYY-MM-DD")
+		return
+	}
+	provider, ok := s.themeOverview.(interface {
+		HistoricalOverviews(context.Context, string) ([]foundation.ThemeOverview, foundation.SourceMeta, error)
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "theme history provider is unavailable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	items, meta, err := provider.HistoricalOverviews(ctx, tradeDate)
+	if err != nil {
+		if errors.Is(err, sector.ErrHistoryUnavailable) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items, "meta": meta, "trade_dates": s.themeHistoryDates(r.Context())})
+}
+
+func (s *Server) themeHistoryDates(ctx context.Context) []string {
+	provider, ok := s.themeOverview.(interface {
+		HistoryDates(context.Context, int) ([]string, error)
+	})
+	if !ok {
+		return []string{}
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	dates, err := provider.HistoryDates(probeCtx, 20)
+	if err != nil || dates == nil {
+		return []string{}
+	}
+	return dates
 }
 
 func (s *Server) inflectionEvaluate(w http.ResponseWriter, r *http.Request) {

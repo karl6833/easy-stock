@@ -233,6 +233,7 @@ export function App() {
 	const [streamStatus, setStreamStatus] = useState('实时流待命');
 	const [configError, setConfigError] = useState('');
 	const [themeRefreshKey, setThemeRefreshKey] = useState(0);
+	const [selectedTradeDate, setSelectedTradeDate] = useState('');
 	const [sourcesRetryKey, setSourcesRetryKey] = useState(0);
 	const [sourcesError, setSourcesError] = useState('');
 	const [stockQuery, setStockQuery] = useState('');
@@ -279,7 +280,8 @@ export function App() {
 		return () => window.clearTimeout(timer);
 	}, [settingsSavedNotice]);
 
-	const overview = useThemeOverview(config, workspaceMode === 'themes');
+	const historicalMode = selectedTradeDate !== '';
+	const overview = useThemeOverview(config, workspaceMode === 'themes', selectedTradeDate);
 	const themeOverviews = overview.data;
 	const overviewMeta = overview.meta;
 	const foundationState = overview.state;
@@ -312,20 +314,32 @@ export function App() {
 		|| (selectedBaseRef.current?.theme === activeTheme && selectedBaseRef.current.stock.symbol === selectedSymbol ? selectedBaseRef.current.stock : null)
 		|| baseThemeStocks[0] || null;
 	if (selectedBase) selectedBaseRef.current = { theme: activeTheme, stock: selectedBase };
+	useEffect(() => {
+		activeOverviewRef.current = null;
+		selectedBaseRef.current = null;
+		setActiveTheme('');
+		setSelectedNode('all');
+		setSelectedSymbol('');
+		setStockPage(1);
+		setStockSort('rank_score');
+		setLiveQuotes({});
+	}, [selectedTradeDate]);
 	const historySymbols = useMemo(() => baseThemeStocks.map(stock => stock.symbol), [baseThemeStocks]);
 	const prefetchSymbols = useMemo(() => rankedThemes.filter(item => item.theme !== activeOverview?.theme).slice(0, 2).flatMap(item => item.leader_stocks?.slice(0, 5).map(stock => stock.symbol) || []), [rankedThemes, activeOverview?.theme]);
-	const history = useThemeKLines(config, workspaceMode === 'themes', historySymbols, selectedBase?.symbol || '', prefetchSymbols, themeRefreshKey);
+	const history = useThemeKLines(config, workspaceMode === 'themes', historySymbols, selectedBase?.symbol || '', prefetchSymbols, themeRefreshKey, selectedTradeDate);
 	const leadershipHistories = history.histories;
 	const historyErrorSymbols = history.failed;
 	const historyState = history.historyState;
 	const historyReadyCount = history.ready;
 	const kLines = history.lines;
 	const klineState = history.klineState;
+	const effectiveLiveQuotes = historicalMode ? {} : liveQuotes;
 	const themeStocks = useMemo(() => {
-		if (!sectorMap || !selectedBase || baseThemeStocks.some(stock => stock.symbol === selectedBase.symbol)) return buildThemeStocks(sectorMap, liveQuotes, leadershipHistories);
+		const asOfDate = selectedTradeDate || undefined;
+		if (!sectorMap || !selectedBase || baseThemeStocks.some(stock => stock.symbol === selectedBase.symbol)) return buildThemeStocks(sectorMap, effectiveLiveQuotes, leadershipHistories, asOfDate);
 		const withSelection = { ...sectorMap, groups: [...sectorMap.groups, { id: 'selected', name: '当前选择', nodes: [{ id: 'selected', name: selectedBase.nodes[0] || '当前选择', change_percent: 0, main_net_inflow: 0, match_status: 'matched', stocks: [selectedBase] }] }] };
-		return buildThemeStocks(withSelection, liveQuotes, leadershipHistories);
-	}, [leadershipHistories, liveQuotes, sectorMap, selectedBase, baseThemeStocks]);
+		return buildThemeStocks(withSelection, effectiveLiveQuotes, leadershipHistories, asOfDate);
+	}, [leadershipHistories, effectiveLiveQuotes, sectorMap, selectedBase, baseThemeStocks, selectedTradeDate]);
 	// The server orders the complete pool. Keep rows stable as individual metrics arrive.
 	const visibleStocks = useMemo(() => {
 		const order = new Map(baseThemeStocks.map((stock, index) => [stock.symbol, index]));
@@ -381,8 +395,8 @@ export function App() {
 	}, [selectedBase?.symbol, selectedSymbol]);
 
 	useEffect(() => {
-		if (!config || !streamKey || workspaceMode !== 'themes') {
-			setStreamStatus('实时流待命');
+		if (!config || !streamKey || workspaceMode !== 'themes' || historicalMode) {
+			setStreamStatus(historicalMode ? `历史回放 ${selectedTradeDate}` : '实时流待命');
 			return;
 		}
 		let disposed = false;
@@ -411,7 +425,7 @@ export function App() {
 			disposed = true;
 			socket.close();
 		};
-	}, [config, streamKey, workspaceMode]);
+	}, [config, streamKey, workspaceMode, historicalMode, selectedTradeDate]);
 
 	const refreshAll = () => {
 		if (workspaceMode === 'limit-up') {
@@ -693,17 +707,39 @@ export function App() {
 						</div>
 					</div>
 				</div>
-				<div><Clock3 size={16} aria-hidden="true" /><span>题材快照</span><strong>{overviewMeta?.trade_date || formatTime(overviewMeta?.fetched_at)}</strong></div>
+				<div>
+					<Clock3 size={16} aria-hidden="true" />
+					<span>题材快照</span>
+					{overview.tradeDates.length > 0 ? (
+						<select
+							className="theme-snapshot-select"
+							aria-label="选择题材快照交易日"
+							value={selectedTradeDate}
+							onChange={(event) => setSelectedTradeDate(event.target.value)}
+						>
+							<option value="">实时{overviewMeta?.trade_date ? ` · ${overviewMeta.trade_date}` : ''}</option>
+							{overview.tradeDates.map((date) => <option key={date} value={date}>{date}</option>)}
+						</select>
+					) : (
+						<strong>{overviewMeta?.trade_date || formatTime(overviewMeta?.fetched_at)}</strong>
+					)}
+				</div>
 			</section>
+			{historicalMode && (
+				<div className="history-replay-notice" role="status">
+					<History size={15} aria-hidden="true" />
+					<span>历史回放 {selectedTradeDate}：{overviewMeta?.fallback_reason || '题材数据来自本地历史库，个股行情与指标按所选交易日 K 线重算。'}</span>
+				</div>
+			)}
 
 			<div className="trading-layout">
 				<aside className="theme-rail">
 					<div className="rail-heading">
 						<div className="rail-heading-copy">
-							<strong>{rankedThemes.some(item => !item.provisional) ? `按${themeStrengthWindow === 'daily' ? '当日' : '5日'}强度排序` : '基础题材 · 来源顺序'}</strong>
+							<strong>{historicalMode ? `历史回放 · 按${themeStrengthWindow === 'daily' ? '当日' : '5日'}强度排序` : rankedThemes.some(item => !item.provisional) ? `按${themeStrengthWindow === 'daily' ? '当日' : '5日'}强度排序` : '基础题材 · 来源顺序'}</strong>
 							<div className="strength-window-toggle" role="group" aria-label="趋势强度周期">
-								<button type="button" title="按题材成分股实时涨跌计算，最多每10分钟更新一次" className={themeStrengthWindow === 'daily' ? 'active' : ''} aria-pressed={themeStrengthWindow === 'daily'} onClick={() => setThemeStrengthWindow('daily')}>当日强度</button>
-								<button type="button" title="按题材成分股近5个交易日累计涨跌计算，最多每10分钟更新一次" className={themeStrengthWindow === 'five_day' ? 'active' : ''} aria-pressed={themeStrengthWindow === 'five_day'} onClick={() => setThemeStrengthWindow('five_day')}>5日强度</button>
+								<button type="button" title={historicalMode ? '按历史回放口径的当日强度计算' : '按题材成分股实时涨跌计算，最多每10分钟更新一次'} className={themeStrengthWindow === 'daily' ? 'active' : ''} aria-pressed={themeStrengthWindow === 'daily'} onClick={() => setThemeStrengthWindow('daily')}>当日强度</button>
+								<button type="button" title={historicalMode ? '按历史回放口径的5日强度计算' : '按题材成分股近5个交易日累计涨跌计算，最多每10分钟更新一次'} className={themeStrengthWindow === 'five_day' ? 'active' : ''} aria-pressed={themeStrengthWindow === 'five_day'} onClick={() => setThemeStrengthWindow('five_day')}>5日强度</button>
 							</div>
 						</div>
 						<BarChart3 size={17} aria-hidden="true" />
@@ -787,7 +823,7 @@ export function App() {
 						</div>
 						<div className="stock-controls">
 							<label><span>涨跌幅制度</span><select value={stockLane} onChange={(event) => { setStockLane(event.target.value as ThemeScreenLane); setStockPage(1); }}><option value="all">全部</option><option value="10cm">10cm</option><option value="20cm">20cm</option><option value="30cm">30cm</option></select></label>
-							<label><span>排序</span><select value={stockSort} onChange={(event) => { setStockSort(event.target.value as ThemeScreenSort); setStockPage(1); }}><option value="rank_score">{constituentsComplete ? '全池领导力' : '来源优先顺序'}</option><option value="change_percent">当日涨幅</option><option value="amount">成交额</option><option value="limit_up_streak">连板高度</option></select></label>
+							{!historicalMode && <label><span>排序</span><select value={stockSort} onChange={(event) => { setStockSort(event.target.value as ThemeScreenSort); setStockPage(1); }}><option value="rank_score">{constituentsComplete ? '全池领导力' : '来源优先顺序'}</option><option value="change_percent">当日涨幅</option><option value="amount">成交额</option><option value="limit_up_streak">连板高度</option></select></label>}
 							<label className="stock-search">
 								<Search size={16} aria-hidden="true" />
 								<input value={stockQuery} onChange={(event) => setStockQuery(event.target.value)} placeholder="搜索完整候选池中的代码、名称或细分" />
@@ -861,7 +897,7 @@ export function App() {
 							: <MetricLoadingPanel failed={selectedHistoryFailed} />)}
 					</section>
 
-					<ThemeIndexPanel config={config} theme={activeOverview} refreshKey={themeRefreshKey} />
+					<ThemeIndexPanel config={config} theme={activeOverview} refreshKey={themeRefreshKey} asOfDate={selectedTradeDate || undefined} />
 
 					<section className="detail-panel identity-panel">
 						<div className="panel-label"><Target size={16} aria-hidden="true" />龙头身份模型</div>

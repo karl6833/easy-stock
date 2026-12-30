@@ -26,6 +26,15 @@ This document tracks the stock-related data sources that form the `easy-stock` d
 - 开盘啦只负责题材归属和龙一至龙五，实时行情、K 线及领导力指标继续由现有行情源计算。
 - 默认缓存路径由 `A_STOCK_THEME_RADAR_DB` 覆盖；测试环境可用 `A_STOCK_DUANXIANXIA_BASE_URL` 指向模拟服务。
 
+## Theme History Replay (Ingest)
+
+- 开盘啦 `POST /req/getPlateRotatData` 一次返回最近 20 个交易日 × 每日前 10 题材的轮动矩阵（`days` 只接受 10/20，`dates` 上游已禁用）；`POST /req/getLongByPlate` 按题材返回 20 个交易日每日的龙一至龙五（`stocks: []` 表示当日无领涨股）。
+- 历史数据由独立命令 `backend/cmd/theme-history-ingest` 显式入库（手工或 crontab），写入 `theme-radar.db` 的 `duanxianxia_theme_history` 表：`trade_date` 主键、`fetched_at_ms`、`complete`、`payload_json`。后端服务不做定时调度，也不在请求时自动补抓历史数据。
+- 每个交易日只在收盘后入库（早于当前上海日期，或当日已过 15:30）。`payload_json` 包含当日 10 个题材（排名/强度/涨跌幅/截断到所选日之前的上榜历史）、逐题材龙一至龙五，以及由腾讯行业板块日 K 推导的行业日/5日/20日涨幅与打分（不含行业上涨下跌家数与领涨股）。
+- 入库是幂等的：`complete=1` 的交易日直接跳过；`complete=0` 的残缺行下次重试，并复用已经取到的题材/龙一至龙五与行业指标，因此中途失败不会导致部分数据的日子被永久 skip。
+- 强制重抓：`-date YYYY-MM-DD` 只重抓指定交易日（忽略 `complete`，重新拉取并覆盖）；`-force` 对 `-days` 选中的日期强制重抓。强制重抓失败时不会把原来 `complete=1` 的行降级覆盖，会保留旧数据并在汇总中报错。
+- 用法：`go run ./cmd/theme-history-ingest -days 20`（可用 `-db` 指定数据库路径，`-base-url` 指定模拟服务，`-concurrency` 控制并发；`-days` 取 1..20）。crontab 示例（每天收盘后核对并补齐最近 20 日）：`30 16 * * 1-5 cd /path/to/easy-stock/backend && go run ./cmd/theme-history-ingest -days 20 >> theme-history.log 2>&1`。
+
 ## Short-Term Limit-Up Radar Priority
 
 - 当日涨停池、连续板数、首封/末封时间、开板次数、板型和逐股炒作题材优先使用开盘啦股票池。

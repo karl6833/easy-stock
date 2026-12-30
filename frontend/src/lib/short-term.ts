@@ -163,6 +163,7 @@ export function buildThemeStocks(
 	map: SectorMap | null,
 	liveQuotes: QuoteLookup = {},
 	histories: KLineLookup = {},
+	asOfDate = '',
 ): ThemeStock[] {
 	const baseStocks = flattenThemeStocks(map, liveQuotes);
 	if (!baseStocks.length) {
@@ -171,7 +172,22 @@ export function buildThemeStocks(
 
 	const historyBySymbol = new Map<string, KLine[]>();
 	for (const stock of baseStocks) {
-		historyBySymbol.set(stock.symbol, normalizeHistory(histories[stock.symbol] || []));
+		let lines = normalizeHistory(histories[stock.symbol] || []);
+		if (asOfDate) {
+			lines = lines.filter(line => line.time.slice(0, 10) <= asOfDate);
+			const last = lines.at(-1);
+			if (last && last.time.slice(0, 10) === asOfDate) {
+				const previous = lines.length > 1 ? lines[lines.length - 2] : undefined;
+				const previousClose = last.previous_close || previous?.close || 0;
+				stock.price = last.close;
+				stock.change = previousClose > 0 ? last.close - previousClose : 0;
+				stock.change_percent = typeof last.change_percent === 'number' && last.change_percent !== 0
+					? last.change_percent
+					: previousClose > 0 ? ((last.close / previousClose) - 1) * 100 : 0;
+			}
+			stock.live = false;
+		}
+		historyBySymbol.set(stock.symbol, lines);
 	}
 	const dailyReturnsBySymbol = new Map<string, Array<{ date: string; value: number }>>();
 	for (const stock of baseStocks) {

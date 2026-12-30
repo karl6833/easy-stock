@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"easy-stock/backend/internal/foundation"
+	"easy-stock/backend/internal/providers/duanxianxia"
 )
 
 func (m *Mapper) ResolveThemeIndex(_ context.Context, themeID, _ string) (foundation.ThemeIndexTarget, error) {
@@ -45,6 +46,9 @@ func (p *RadarProvider) ResolveThemeIndex(ctx context.Context, themeID, snapshot
 		return foundation.ThemeIndexTarget{}, err
 	}
 	if !exists {
+		if duanxianxia.IsHistoricalSnapshotID(snapshotID) {
+			return foundation.ThemeIndexTarget{}, fmt.Errorf("%w: %s 尚未入库", ErrHistoryUnavailable, snapshotID)
+		}
 		return foundation.ThemeIndexTarget{}, ErrSnapshotExpired
 	}
 	for _, theme := range snapshot.Themes {

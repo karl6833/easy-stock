@@ -11,4 +11,5 @@ type ThemeProgress struct {
 	Refreshing bool              `json:"refreshing"`
 	Steps      map[string]string `json:"steps"`
 	Errors     map[string]string `json:"errors"`
+	TradeDates []string          `json:"trade_dates,omitempty"`
 }

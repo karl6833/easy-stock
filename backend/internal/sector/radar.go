@@ -37,6 +37,7 @@ type RadarProvider struct {
 	industryStocks    IndustryConstituentSource
 	fallback          RadarFallback
 	quotes            QuoteProvider
+	historyKLine      RadarHistoryKLineProvider
 	now               func() time.Time
 	fallbackFill      int
 	strengthTTL       time.Duration
@@ -53,6 +54,7 @@ type RadarProviderConfig struct {
 	IndustryStocks      IndustryConstituentSource
 	FallbackFillLimit   int
 	RealtimeStrengthTTL time.Duration
+	HistoryKLine        RadarHistoryKLineProvider
 }
 
 func NewRadarProvider(source RadarSnapshotSource, fallback RadarFallback, quotes QuoteProvider, config RadarProviderConfig) *RadarProvider {
@@ -69,7 +71,7 @@ func NewRadarProvider(source RadarSnapshotSource, fallback RadarFallback, quotes
 		strengthTTL = 10 * time.Minute
 	}
 	return &RadarProvider{
-		source: source, industry: config.IndustryMomentum, industryStocks: config.IndustryStocks, fallback: fallback, quotes: quotes, now: now,
+		source: source, industry: config.IndustryMomentum, industryStocks: config.IndustryStocks, fallback: fallback, quotes: quotes, historyKLine: config.HistoryKLine, now: now,
 		fallbackFill: fallbackFill, strengthTTL: strengthTTL,
 		strengthCache: map[string]themeStrengthScore{}, industryLeaders: map[string]radarIndustryLeader{},
 	}
@@ -116,22 +118,33 @@ func (p *RadarProvider) Build(ctx context.Context, themeID string) (foundation.S
 
 func (p *RadarProvider) BuildSnapshot(ctx context.Context, themeID string, snapshotID string) (foundation.SectorMap, error) {
 	themeID = strings.TrimSpace(themeID)
+	historicalDate, historical := duanxianxia.ParseHistoricalSnapshotID(snapshotID)
+	var (
+		result foundation.SectorMap
+		err    error
+	)
 	if fusion, ok := parseRadarFusionThemeID(themeID); ok {
-		return p.buildFusionSnapshot(ctx, themeID, fusion, snapshotID)
-	}
-	if strings.HasPrefix(themeID, radarFusionThemePrefix) {
+		result, err = p.buildFusionSnapshot(ctx, themeID, fusion, snapshotID)
+	} else if strings.HasPrefix(themeID, radarFusionThemePrefix) {
 		return foundation.SectorMap{}, fmt.Errorf("invalid fused radar theme: %s", themeID)
-	}
-	if industry, ok := parseRadarIndustryThemeID(themeID); ok {
-		return p.buildIndustrySnapshot(ctx, themeID, industry, p.industryLeader(themeID))
-	}
-	if !strings.HasPrefix(themeID, "kpl:") {
+	} else if industry, ok := parseRadarIndustryThemeID(themeID); ok {
+		leader := p.industryLeader(themeID)
+		if historical {
+			leader = radarIndustryLeader{}
+		}
+		result, err = p.buildIndustrySnapshot(ctx, themeID, industry, leader)
+	} else if !strings.HasPrefix(themeID, "kpl:") {
 		if p.fallback == nil {
 			return foundation.SectorMap{}, fmt.Errorf("sector map fallback is unavailable")
 		}
-		return p.fallback.Build(ctx, themeID)
+		result, err = p.fallback.Build(ctx, themeID)
+	} else {
+		result, err = p.buildKaipanlaSnapshot(ctx, themeID, snapshotID)
 	}
-	return p.buildKaipanlaSnapshot(ctx, themeID, snapshotID)
+	if err == nil && historical {
+		sanitizeHistoricalSectorMap(&result, historicalDate)
+	}
+	return result, err
 }
 
 func (p *RadarProvider) buildIndustrySnapshot(ctx context.Context, themeID string, industry radarIndustryThemeRef, leader radarIndustryLeader) (foundation.SectorMap, error) {
@@ -346,6 +359,7 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 	if leadersOnly && snapshotID == "" {
 		return foundation.SectorMap{}, fmt.Errorf("snapshot_id is required for leader membership")
 	}
+	historicalSnapshot := duanxianxia.IsHistoricalSnapshotID(snapshotID)
 	var snapshot duanxianxia.Snapshot
 	if snapshotID != "" {
 		stored, exists, err := p.source.SnapshotByID(ctx, snapshotID)
@@ -353,6 +367,9 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 			return foundation.SectorMap{}, err
 		}
 		if !exists {
+			if historicalSnapshot {
+				return foundation.SectorMap{}, fmt.Errorf("%w: %s 尚未入库", ErrHistoryUnavailable, snapshotID)
+			}
 			return foundation.SectorMap{}, fmt.Errorf("%w: %s", ErrSnapshotExpired, snapshotID)
 		}
 		snapshot = stored
@@ -374,7 +391,7 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 		symbols = append(symbols, leader.Symbol)
 	}
 	quotes := map[string]foundation.Quote{}
-	if !leadersOnly && p.quotes != nil && len(symbols) > 0 {
+	if !leadersOnly && !historicalSnapshot && p.quotes != nil && len(symbols) > 0 {
 		if values, err := p.quotes.Realtime(ctx, symbols); err == nil {
 			for _, quote := range values {
 				quotes[quote.Symbol] = quote
@@ -394,7 +411,7 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 				FetchedAt:    snapshot.FetchedAt,
 				TradeDate:    snapshot.TradeDate,
 				SnapshotID:   snapshot.ID,
-				CarryForward: snapshot.TradeDate != shanghaiDate(p.now()),
+				CarryForward: !historicalSnapshot && snapshot.TradeDate != shanghaiDate(p.now()),
 			},
 		}
 		if quote, exists := quotes[leader.Symbol]; exists {
@@ -405,8 +422,11 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 		stocks = append(stocks, stock)
 	}
 	changePercent := averageStockChange(stocks)
-	carryForward := snapshot.TradeDate != shanghaiDate(p.now())
+	carryForward := !historicalSnapshot && snapshot.TradeDate != shanghaiDate(p.now())
 	warnings := []string{}
+	if historicalSnapshot {
+		warnings = append(warnings, "历史回放快照：实时行情与连板字段已剔除，个股指标由前端按所选交易日 K 线重算。")
+	}
 	if carryForward {
 		warnings = append(warnings, "开盘啦尚未更新，题材归属沿用上一交易日；行情指标使用当前数据。")
 	}
@@ -454,6 +474,11 @@ func (p *RadarProvider) buildKaipanla(ctx context.Context, themeID string, snaps
 	}
 	if !leadersOnly {
 		p.mergeFallbackStocks(ctx, theme, &result)
+	}
+	if historicalSnapshot {
+		result.Meta.CarryForward = false
+		result.Meta.Stale = false
+		result.Meta.FallbackReason = "历史回放：实时行情与连板字段已剔除"
 	}
 	return result, nil
 }
