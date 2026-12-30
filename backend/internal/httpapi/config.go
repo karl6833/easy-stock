@@ -189,17 +189,20 @@ type ETFDirectionMarketProvider interface {
 }
 
 type Config struct {
-	MonitorDBPath            string
-	MonitorStore             *monitor.Store
-	MonitorSnapshot          monitor.SnapshotProvider
-	ETFDirectionMarket       ETFDirectionMarketProvider
-	ETFUnderlyingFinancials  StockFinancialSupplementProvider
-	ETFUnderlyingValuation   StockValuationProvider
-	ETFExecution             ETFExecutionProvider
-	ETF                      ETFProvider
-	ETFKLinePrimary          RawKLineProvider
-	ETFKLineFallback         RawKLineProvider
-	Token                    string
+	MonitorDBPath           string
+	MonitorStore            *monitor.Store
+	MonitorSnapshot         monitor.SnapshotProvider
+	ETFDirectionMarket      ETFDirectionMarketProvider
+	ETFUnderlyingFinancials StockFinancialSupplementProvider
+	ETFUnderlyingValuation  StockValuationProvider
+	ETFExecution            ETFExecutionProvider
+	ETF                     ETFProvider
+	ETFKLinePrimary         RawKLineProvider
+	ETFKLineFallback        RawKLineProvider
+	Token                   string
+	// AllowedOrigins 是可选的浏览器 Origin 白名单（如 https://stock.example.com）。
+	// 同源请求（Origin 的 host 与请求 Host 相同）始终允许；回环地址与桌面 file:// 保持原有行为。
+	AllowedOrigins           []string
 	Realtime                 RealtimeProvider
 	KLinePrimary             KLineProvider
 	KLineFallback            KLineProvider

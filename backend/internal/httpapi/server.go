@@ -63,6 +63,7 @@ type Server struct {
 	cockpitLive              cockpitLiveFacts
 	mux                      *http.ServeMux
 	token                    string
+	allowedOrigins           map[string]struct{}
 	realtimeProvider         RealtimeProvider
 	kLinePrimary             KLineProvider
 	kLineFallback            KLineProvider
@@ -426,6 +427,7 @@ func NewServer(config any) *Server {
 		etfDirectionMarket: cfg.ETFDirectionMarket, etfExecution: cfg.ETFExecution, etfProvider: cfg.ETF, etfKLinePrimary: cfg.ETFKLinePrimary, etfKLineFallback: cfg.ETFKLineFallback,
 		mux:                      http.NewServeMux(),
 		token:                    cfg.Token,
+		allowedOrigins:           parseAllowedOrigins(cfg.AllowedOrigins),
 		realtimeProvider:         cfg.Realtime,
 		kLinePrimary:             cfg.KLinePrimary,
 		kLineFallback:            cfg.KLineFallback,
@@ -719,7 +721,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	s.withCORS(loggedWriter, r)
 	if r.Method == http.MethodOptions {
-		if !s.allowedBrowserOrigin(r.Header.Get("Origin")) {
+		if !s.allowedBrowserOrigin(r, r.Header.Get("Origin")) {
 			writeError(loggedWriter, http.StatusForbidden, "不允许跨站页面访问本机接口")
 			return
 		}
@@ -730,7 +732,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(loggedWriter, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if !s.allowedBrowserOrigin(r.Header.Get("Origin")) {
+	if !s.allowedBrowserOrigin(r, r.Header.Get("Origin")) {
 		writeError(loggedWriter, http.StatusForbidden, "不允许跨站页面访问本机接口")
 		return
 	}

@@ -95,6 +95,12 @@ describe('Agent TUI gateway client', () => {
 			.toBe('wss://127.0.0.1:20001/api/v1/ai/ws?token=desktop+token');
 	});
 
+	it('builds same-origin websocket URL from page location when backendUrl is empty', () => {
+		vi.stubGlobal('location', { origin: 'https://127.0.0.1:8443' });
+		expect(buildAgentWebSocketURL({ backendUrl: '', token: '' }))
+			.toBe('wss://127.0.0.1:8443/api/v1/ai/ws');
+	});
+
 	it('creates a Agent session, streams text, and keeps the stored session id', async () => {
 		vi.stubGlobal('WebSocket', FakeWebSocket as unknown as typeof WebSocket);
 		const deltas: string[] = [];

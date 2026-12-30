@@ -64,6 +64,83 @@ func TestCORSAndOriginGuardBlocksExternalSitesWhileAllowingLoopbackAndTokenizedD
 	}
 }
 
+func TestSameOriginWebRequestsAllowedWithoutLoopbackHost(t *testing.T) {
+	server := NewServer(Config{})
+	defer server.Close()
+
+	// A same-origin page served through a reverse proxy sends Origin == public Host.
+	for _, method := range []string{http.MethodGet, http.MethodOptions} {
+		req := httptest.NewRequest(method, "/api/v1/settings", nil)
+		req.Host = "stock.example.com"
+		req.Header.Set("Origin", "https://stock.example.com")
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+			t.Fatalf("%s same-origin status=%d want 200/204 body=%s", method, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://stock.example.com" {
+			t.Fatalf("%s same-origin ACAO=%q", method, got)
+		}
+	}
+
+	// Host including non-default port must still match the Origin host:port.
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)
+	req.Host = "192.0.2.10:8443"
+	req.Header.Set("Origin", "https://192.0.2.10:8443")
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("same-origin with explicit port status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// A different host on the same request must still be rejected.
+	evil := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)
+	evil.Host = "stock.example.com"
+	evil.Header.Set("Origin", "https://evil.example")
+	evilRec := httptest.NewRecorder()
+	server.ServeHTTP(evilRec, evil)
+	if evilRec.Code != http.StatusForbidden || evilRec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("cross-origin status=%d allow=%q, want 403 with no ACAO", evilRec.Code, evilRec.Header().Get("Access-Control-Allow-Origin"))
+	}
+
+	ws := httptest.NewRequest(http.MethodGet, "/api/v1/ws/stream", nil)
+	ws.Host = "stock.example.com"
+	ws.Header.Set("Origin", "https://stock.example.com")
+	if !server.checkWebSocketOrigin(ws) {
+		t.Fatal("same-origin WebSocket handshake should be allowed")
+	}
+}
+
+func TestConfiguredAllowedOriginsAllowExplicitCrossOrigin(t *testing.T) {
+	server := NewServer(Config{AllowedOrigins: []string{"https://stock.example.com/", "https://other.example"}})
+	defer server.Close()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)
+	req.Host = "127.0.0.1:20081"
+	req.Header.Set("Origin", "https://stock.example.com")
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Allow-Origin") != "https://stock.example.com" {
+		t.Fatalf("configured origin failed: status=%d allow=%q", rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
+	}
+
+	ws := httptest.NewRequest(http.MethodGet, "/api/v1/ws/stream", nil)
+	ws.Host = "127.0.0.1:20081"
+	ws.Header.Set("Origin", "https://other.example")
+	if !server.checkWebSocketOrigin(ws) {
+		t.Fatal("configured WebSocket origin should be allowed")
+	}
+
+	blocked := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)
+	blocked.Host = "127.0.0.1:20081"
+	blocked.Header.Set("Origin", "https://evil.example")
+	blockedRec := httptest.NewRecorder()
+	server.ServeHTTP(blockedRec, blocked)
+	if blockedRec.Code != http.StatusForbidden {
+		t.Fatalf("unconfigured origin status=%d, want 403", blockedRec.Code)
+	}
+}
+
 func TestDesktopFileOriginWebSocketHandshake(t *testing.T) {
 	gateway := &fakeAgentGateway{status: agent.Status{Available: true, Configured: true, APIKeyConfigured: true}}
 

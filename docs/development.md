@@ -79,10 +79,10 @@ npm run dev:backend
 终端 2：
 
 ```bash
-VITE_A_STOCK_BACKEND_URL=http://127.0.0.1:20081 npm run dev:frontend
+npm run dev:frontend
 ```
 
-前端默认运行在 `127.0.0.1:20073`，后端默认运行在 `127.0.0.1:20081`。开发模式未设置 `A_STOCK_TOKEN` 时，本机 API 不要求鉴权。
+前端默认运行在 `127.0.0.1:20073`，后端默认运行在 `127.0.0.1:20081`。前端默认走同源相对路径 `/api/...`，Vite 开发服务器会把 `/api` 代理到 `http://127.0.0.1:20081`（支持 WebSocket/SSE）；需要代理到其他后端地址时设置 `VITE_A_STOCK_BACKEND_PROXY_TARGET`。开发模式未设置 `A_STOCK_TOKEN` 时，本机 API 不要求鉴权。
 
 ### 启动 Electron 桌面开发模式
 
@@ -140,10 +140,12 @@ Electron 桌面模式
 | --- | --- | --- |
 | `A_STOCK_ADDR` | `127.0.0.1:20081` | 后端监听地址 |
 | `A_STOCK_TOKEN` | 空 | 可选的本机 API Bearer Token |
+| `A_STOCK_ALLOWED_ORIGINS` | 空 | 可选的浏览器 Origin 白名单（逗号分隔）；同源请求默认允许，跨源部署时配置 |
 | `A_STOCK_FRONTEND_HOST` | `127.0.0.1` | `npm run restart` 使用的前端地址 |
 | `A_STOCK_FRONTEND_PORT` | `20073` | `npm run restart` 使用的前端端口 |
-| `VITE_A_STOCK_BACKEND_URL` | `http://127.0.0.1:20081` | 前端连接的后端地址 |
-| `VITE_A_STOCK_TOKEN` | 空 | 前端请求携带的后端 Token |
+| `VITE_A_STOCK_BACKEND_URL` | 空（同源相对路径） | 可选的前端后端地址；配置后使用绝对 URL，留空走 `/api/...` |
+| `VITE_A_STOCK_BACKEND_PROXY_TARGET` | `http://127.0.0.1:20081` | Vite 开发/预览时 `/api` 代理目标 |
+| `VITE_A_STOCK_TOKEN` | 空 | 前端请求携带的后端 Token（不要用于公网长期凭据） |
 
 ### 数据和运行时变量
 
@@ -339,7 +341,7 @@ curl http://127.0.0.1:20081/api/health
 tail -f .runtime/backend.log
 ```
 
-分别启动服务时，确认 `VITE_A_STOCK_BACKEND_URL` 与后端实际地址一致；启用了 `A_STOCK_TOKEN` 时，还需同时配置 `VITE_A_STOCK_TOKEN`。
+分别启动服务时，前端默认通过 Vite 把 `/api` 代理到 `http://127.0.0.1:20081`（可用 `VITE_A_STOCK_BACKEND_PROXY_TARGET` 调整）；若显式设置了 `VITE_A_STOCK_BACKEND_URL`，请确认其与后端实际地址一致。启用了 `A_STOCK_TOKEN` 时，还需同时配置 `VITE_A_STOCK_TOKEN`。
 
 ### AI 功能不可用
 

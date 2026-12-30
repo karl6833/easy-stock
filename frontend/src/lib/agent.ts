@@ -1,4 +1,5 @@
 import type { BackendConfig } from './backend';
+import { resolveBackendOrigin } from './backend-url';
 import type { ChatPermissionMode } from './chat';
 import { logRuntimeEvent, runtimeErrorDetails } from './runtime-log';
 
@@ -69,7 +70,7 @@ const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
 const HERMES_KAOMOJI_SPINNER_RE = /^[^a-zA-Z0-9\u4e00-\u9fff]+\s+(?:pondering|contemplating|musing|cogitating|ruminating|deliberating|mulling|reflecting|processing|reasoning|analyzing|computing|synthesizing|formulating|brainstorming)\.{0,3}$/i;
 
 export function buildAgentWebSocketURL(config: BackendConfig, configurationID?: string) {
-	const url = new URL('/api/v1/ai/ws', config.backendUrl);
+	const url = new URL('/api/v1/ai/ws', resolveBackendOrigin(config));
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	if (config.token) url.searchParams.set('token', config.token);
 	if (configurationID) url.searchParams.set('configuration_id', configurationID);

@@ -1,0 +1,51 @@
+# easy-stock Web 部署 Nginx 示例
+# - 静态前端：/opt/easy-stock/frontend/dist
+# - /api 反向代理到本机 Go 后端（127.0.0.1:20081）
+# - 同源部署：前端使用相对路径访问 /api，无需把域名写进构建产物
+# - 监控 SSE 与 WebSocket 需要关闭缓冲、支持 Upgrade
+
+server {
+    listen 80;
+    server_name stock.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name stock.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/stock.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/stock.example.com/privkey.pem;
+
+    # 访问控制：按需替换为 OAuth2 Proxy / SSO / VPN
+    auth_basic "easy-stock";
+    auth_basic_user_file /etc/nginx/.htpasswd;
+
+    root /opt/easy-stock/frontend/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:20081;
+        proxy_http_version 1.1;
+
+        # 必须保留客户端原始 Host（包含非默认端口），后端据此做同源 Origin 校验。
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 监控 SSE（/api/v1/monitor/stream）
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        # WebSocket（/api/v1/ws/stream、/api/v1/ai/ws）
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { BackendConfig } from './backend';
+import { resolveBackendOrigin } from './backend-url';
 
 export type LiveQuote = { price: number; changePercent: number; ts: number; stale?: boolean };
 export type LiveStreamStatus = { connection: 'closed' | 'connecting' | 'open' | 'reconnecting'; stale: boolean; sessionOpen: boolean; source: string; warning: string };
@@ -72,7 +73,7 @@ export function createMonitorLiveBus() {
 
 	return {
 		connect(config: BackendConfig) {
-			const url = new URL('/api/v1/monitor/stream', config.backendUrl);
+			const url = new URL('/api/v1/monitor/stream', resolveBackendOrigin(config));
 			if (config.token) url.searchParams.set('token', config.token);
 			const key = url.toString();
 			if (active?.key !== key) {

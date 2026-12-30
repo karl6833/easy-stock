@@ -97,6 +97,14 @@ describe('monitor live bus', () => {
 		expect(source.close).toHaveBeenCalledOnce();
 	});
 
+	it('uses the page origin for a same-origin relative backendUrl', () => {
+		vi.stubGlobal('location', { origin: 'https://127.0.0.1:8443' });
+		const bus = createMonitorLiveBus();
+		const off = bus.connect({ backendUrl: '', token: '' });
+		expect(FakeEventSource.instances[0].url).toBe('https://127.0.0.1:8443/api/v1/monitor/stream');
+		off();
+	});
+
 	it('matches full, prefixed and six-digit symbols and only notifies affected cells', () => {
 		const bus = createMonitorLiveBus();
 		const off = bus.connect(config);

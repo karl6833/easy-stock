@@ -117,6 +117,7 @@ func main() {
 	server := httpapi.NewServer(httpapi.Config{
 		MonitorDBPath:            monitorDBPath,
 		Token:                    os.Getenv("A_STOCK_TOKEN"),
+		AllowedOrigins:           envList("A_STOCK_ALLOWED_ORIGINS"),
 		ReviewDBPath:             reviewDBPath,
 		PortfolioDBPath:          portfolioDBPath,
 		StockResearchDBPath:      stockResearchDBPath,
@@ -163,6 +164,14 @@ func main() {
 	if err := server.Close(); err != nil {
 		log.Printf("close persistent data: %v", err)
 	}
+}
+
+func envList(name string) []string {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return nil
+	}
+	return strings.Split(raw, ",")
 }
 
 func runtimeVersion() string {

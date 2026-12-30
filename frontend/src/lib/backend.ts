@@ -1,3 +1,4 @@
+import { resolveBackendOrigin } from './backend-url';
 import { logRuntimeEvent, runtimeErrorDetails, runtimeFeatureForPath } from './runtime-log';
 import type { ResearchReport } from './stock-research';
 
@@ -2182,13 +2183,16 @@ export async function resolveBackendConfig(input: ResolveInput = {}): Promise<Ba
 
   const env = input.env ?? import.meta.env;
   return normalizeConfig({
-    backendUrl: env.VITE_A_STOCK_BACKEND_URL || 'http://127.0.0.1:20081',
+    // 空 backendUrl 表示同源：由当前页面的协议/域名/端口直接访问 /api，无需构建时写死域名。
+    backendUrl: env.VITE_A_STOCK_BACKEND_URL || '',
     token: env.VITE_A_STOCK_TOKEN || '',
   });
 }
 
+export { resolveBackendOrigin } from './backend-url';
+
 export function buildStreamUrl(config: BackendConfig, symbols: string[], intervalMS: number): string {
-  const url = new URL('/api/v1/ws/stream', config.backendUrl);
+  const url = new URL('/api/v1/ws/stream', resolveBackendOrigin(config));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('symbols', symbols.join(','));
   url.searchParams.set('interval_ms', String(intervalMS));
@@ -2210,20 +2214,21 @@ export async function requestJSON<T>(config: BackendConfig, path: string, init: 
 	if (config.token) headers.set('Authorization', `Bearer ${config.token}`);
 	const requestID = createRuntimeRequestID();
 	headers.set('X-Request-ID', requestID);
-	const requestURL = new URL(path, config.backendUrl);
+	const requestURL: string | URL = config.backendUrl ? new URL(path, config.backendUrl) : path;
+	const requestPath = path.split(/[?#]/)[0] || '/';
 	let response: Response;
 	try {
 		response = await fetch(requestURL, { ...init, headers });
 	} catch (error) {
-		if (!init.signal?.aborted) logRuntimeEvent('error', runtimeFeatureForPath(requestURL.pathname), {
-			event: 'network_failure', request_id: requestID, method: init.method || 'GET', path: requestURL.pathname, error: runtimeErrorDetails(error),
+		if (!init.signal?.aborted) logRuntimeEvent('error', runtimeFeatureForPath(requestPath), {
+			event: 'network_failure', request_id: requestID, method: init.method || 'GET', path: requestPath, error: runtimeErrorDetails(error),
 		});
 		throw error;
 	}
   if (!response.ok) {
 		const responseRequestID = response.headers.get('X-Request-ID') || requestID;
-		logRuntimeEvent('warn', runtimeFeatureForPath(requestURL.pathname), {
-			event: 'http_failure', request_id: responseRequestID, method: init.method || 'GET', path: requestURL.pathname, status: response.status,
+		logRuntimeEvent('warn', runtimeFeatureForPath(requestPath), {
+			event: 'http_failure', request_id: responseRequestID, method: init.method || 'GET', path: requestPath, status: response.status,
 		});
     const text = await response.text();
 		let message = text;
@@ -2247,8 +2252,9 @@ function createRuntimeRequestID() {
 }
 
 function normalizeConfig(config: BackendConfig): BackendConfig {
+  const backendUrl = (config.backendUrl || '').trim().replace(/\/+$/, '');
   return {
-    backendUrl: config.backendUrl.replace(/\/+$/, ''),
+    backendUrl: backendUrl === '/' ? '' : backendUrl,
     token: config.token || '',
   };
 }

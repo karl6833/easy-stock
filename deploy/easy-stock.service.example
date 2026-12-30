@@ -1,0 +1,27 @@
+[Unit]
+Description=easy-stock backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=easy-stock
+Group=easy-stock
+WorkingDirectory=/opt/easy-stock
+EnvironmentFile=/etc/easy-stock.env
+# 让未显式配置的数据目录 / HOME 落在可写状态目录内（与 ProtectHome 搭配）。
+Environment=HOME=/var/lib/easy-stock
+Environment=XDG_CONFIG_HOME=/var/lib/easy-stock/.config
+ExecStart=/opt/easy-stock/bin/easy-stock-backend
+Restart=on-failure
+RestartSec=3
+# 数据目录需要可写；其余系统路径只读。
+StateDirectory=easy-stock
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/easy-stock
+
+[Install]
+WantedBy=multi-user.target
