@@ -99,9 +99,13 @@ function createChromiumRequester(session) {
   };
 }
 
-function createEastmoneyPush2Bridge({ request, session, logger = console, now = Date.now } = {}) {
+function createEastmoneyPush2Bridge({ request, session, logger = console, now = Date.now, port = 0, token: configuredToken } = {}) {
   const failures = new Map();
-  const token = crypto.randomBytes(24).toString('hex');
+  const token = configuredToken ? String(configuredToken) : crypto.randomBytes(24).toString('hex');
+  const listenPort = Number(port);
+  if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
+    throw new Error('东方财富 push2 桥接端口无效');
+  }
   const forward = typeof request === 'function' ? request : createChromiumRequester(session);
   let server;
   let baseURL = '';
@@ -189,7 +193,7 @@ function createEastmoneyPush2Bridge({ request, session, logger = console, now = 
     });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
+      server.listen(listenPort, '127.0.0.1', resolve);
     });
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('东方财富 push2 桥接端口不可用');

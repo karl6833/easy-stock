@@ -1,0 +1,27 @@
+[Unit]
+Description=easy-stock EastMoney Electron/Xvfb bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=easy-stock
+Group=easy-stock
+WorkingDirectory=/opt/easy-stock
+EnvironmentFile=/etc/easy-stock.env
+# Electron 需要可写的 HOME / userData；数据目录由 easy-stock.service 的 StateDirectory 创建。
+Environment=HOME=/var/lib/easy-stock
+Environment=XDG_CONFIG_HOME=/var/lib/easy-stock/.config
+Environment=ELECTRON_RUN_AS_NODE=
+# xvfb-run 需要可写 /tmp（PrivateTmp 提供隔离的私有 /tmp）。
+PrivateTmp=true
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1280x1024x24" /opt/easy-stock/node_modules/.bin/electron /opt/easy-stock/desktop/eastmoney-bridge-service.cjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/easy-stock
+
+[Install]
+WantedBy=multi-user.target

@@ -17,12 +17,16 @@ const SESSION_PAGE_URL = 'https://data.eastmoney.com/bkzj/gn.html';
 const SESSION_COOKIE_NAME = 'nid18';
 const EASTMONEY_HOST = 'eastmoney.com';
 
-function createEastmoneySessionBridge({ BrowserWindow, acquire, logger = console }) {
+function createEastmoneySessionBridge({ BrowserWindow, acquire, logger = console, port = 0, token: configuredToken }) {
   if (typeof acquire !== 'function' && typeof BrowserWindow !== 'function') {
     throw new Error('BrowserWindow is required');
   }
 
-  const token = crypto.randomBytes(24).toString('hex');
+  const token = configuredToken ? String(configuredToken) : crypto.randomBytes(24).toString('hex');
+  const listenPort = Number(port);
+  if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
+    throw new Error('东方财富会话桥接端口无效');
+  }
   const loadSession = acquire || ((input) => acquireEastmoneySession({ BrowserWindow, ...input }));
   let server;
   let baseURL = '';
@@ -93,7 +97,7 @@ function createEastmoneySessionBridge({ BrowserWindow, acquire, logger = console
     });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
+      server.listen(listenPort, '127.0.0.1', resolve);
     });
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('东方财富会话桥接端口不可用');

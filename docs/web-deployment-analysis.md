@@ -236,7 +236,7 @@ server {
 ```
 
 > 后端现已支持同源 Origin 判断与 `A_STOCK_ALLOWED_ORIGINS` 白名单，不再需要重写 `Origin`；保持 `proxy_set_header Host $http_host` 即可。
-> 可运行示例文件：`deploy/nginx.conf.example`、`deploy/easy-stock.service.example`、`deploy/easy-stock.env.example`。
+> 可运行示例文件：`deploy/nginx.conf.example`、`deploy/easy-stock.service.example`、`deploy/easy-stock-bridge.service.example`、`deploy/easy-stock.env.example`。
 
 ### 3.4 systemd 示例
 
@@ -412,13 +412,14 @@ curl -s http://127.0.0.1:20081/api/v1/sources | head
 | 只覆盖东财 push2 家族 | 其他桌面桥（雪球、淘股吧、X 登录）与更新/AI 运行时不在其中；Web 的 Origin/认证仍需改 | 分阶段立项：先只做东财 push2/session 桥；其他能力单独评估 |
 | 合规与条款 | 自动化浏览器获取 Cookie / 代发请求可能触及上游使用条款；项目本身为非商业许可 | 仅个人非商业场景，评估上游条款；如不稳定优先改为官方/替代数据源 |
 
-**推荐实现蓝图（Electron + Xvfb）：**
+**已实现（Electron + Xvfb 最小桥接服务）：**
 
-1. 新增一个最小 Electron 入口（例如 `desktop/eastmoney-bridge-service.cjs`，**不要启动完整 `desktop/main.cjs`**）：`app.whenReady()` 后只启动 `createEastmoneyPush2Bridge` 与 `createEastmoneySessionBridge`（复用现有模块），处理 SIGTERM 关闭；不加载窗口/更新器/其他浏览器桥。
-2. 托盘/窗口都不需要；设置 `app.setName('easy-stock')`、独立 `userData` 目录（如 `/var/lib/easy-stock/electron-bridge`），`BrowserWindow` 仍用 `show:false` 的隐藏窗口取 nid18。
-3. 桥接端口/Token：现有模块随机生成端口和 Token，不利于 systemd 分别启动两个服务。建议给两个桥接模块增加可选环境变量（如固定监听地址/端口和固定 Token），与后端共享同一份 `/etc/easy-stock.env`；或由启动脚本先生成并写入运行环境后再启动后端。
-4. systemd 用专用非 root 用户启动：`ExecStart=/usr/bin/xvfb-run -a /opt/easy-stock/.../electron /opt/easy-stock/desktop/eastmoney-bridge-service.cjs`；依赖 Debian/Ubuntu 的 `xvfb`、`libgtk-3-0`、`libnss3`、`libgbm1`、`libasound2` 等。不要用 root 长期跑；若容器/权限导致 Chromium sandbox 不可用，再评估 `--no-sandbox` 的隔离风险。
-5. 与后端关系：后端只监听 `127.0.0.1:20081` 并读取两项 `*_BRIDGE_URL/TOKEN`；桥接服务未就绪时后端自动退回直连降级，桥接恢复后自动生效（后端每次请求按配置访问桥接地址）。
+1. 新增 `desktop/eastmoney-bridge-service.cjs`（**不启动完整 `desktop/main.cjs`**）：`app.whenReady()` 后只启动 `createEastmoneyPush2Bridge` 与 `createEastmoneySessionBridge`，复用现有模块；通过 `window-all-closed` 保持后台驻留，收到 `SIGINT/SIGTERM` 时关闭桥接并退出；不加载窗口/更新器/其他浏览器桥。
+2. Electron 运行参数：`app.setName('easy-stock')`；默认 `userData` 为 `~/.config/easy-stock-electron-bridge`，可用 `A_STOCK_ELECTRON_USER_DATA` 覆盖（生产建议 `/var/lib/easy-stock/electron-bridge`）；支持 `A_STOCK_ELECTRON_DISABLE_GPU=1`、`A_STOCK_ELECTRON_DISABLE_DEV_SHM=1` 两个可选开关。
+3. 固定端口/Token：两个桥接模块新增可选 `port` / `token` 参数；服务读取 `A_STOCK_EASTMONEY_PUSH2_BRIDGE_PORT`（默认 `20091`）、`A_STOCK_EASTMONEY_SESSION_BRIDGE_PORT`（默认 `20092`）以及两个 `*_BRIDGE_TOKEN`（启动时强制要求非空，生成方式：`openssl rand -hex 24`）。`deploy/easy-stock.env.example` 中已有与后端共享的变量模板。
+4. systemd 用专用非 root 用户启动：见 `deploy/easy-stock-bridge.service.example`（`xvfb-run -a -s "-screen 0 1280x1024x24" /opt/easy-stock/node_modules/.bin/electron /opt/easy-stock/desktop/eastmoney-bridge-service.cjs`），启用 `PrivateTmp=true` 保证 Xvfb 可写临时目录。
+5. 与后端关系：后端只监听 `127.0.0.1:20081` 并读取同一份 `/etc/easy-stock.env` 中的 `*_BRIDGE_URL/TOKEN`；桥接服务未就绪时后端自动退回直连降级，桥接恢复后自动生效（后端每次请求按配置访问桥接地址）。
+6. 测试：新增 `desktop/test/eastmoney-bridge-service.test.cjs`，覆盖固定端口/Token、配置校验、缺失 Token 拒绝启动、双桥启动与关闭；`desktop/test/eastmoney-push2-bridge.test.cjs` / `eastmoney-session-bridge.test.cjs` 原有用例保持通过。
 
 **Ubuntu 依赖包（Electron + Xvfb）：**
 
@@ -440,7 +441,7 @@ sudo apt-get install -y \
 - 安装后验证缺少的共享库：`ldd node_modules/electron/dist/electron | grep 'not found'`；没有输出即依赖齐全。
 - 非 root 专用用户运行；若报 Chromium sandbox 错误，优先检查 `chrome-sandbox` 权限/用户命名空间（Ubuntu 24.04 有 AppArmor 对非特权 user namespace 的限制），容器或权限受限时再评估 `--no-sandbox`（仅限隔离的专用服务用户，不建议 root）。
 - `/dev/shm` 很小（容器常见）时加 `--disable-dev-shm-usage`；不要随意加会改变浏览器指纹的参数（如强制无 GPU/UA），除非确认 nid18 获取正常。
-- 启动示例：`xvfb-run -a -s "-screen 0 1280x1024x24" node_modules/.bin/electron desktop/eastmoney-bridge-service.cjs`（入口脚本待新增）。
+- 启动示例：按 `deploy/easy-stock.env.example` 配置好端口和两个 Token 后，执行 `xvfb-run -a -s "-screen 0 1280x1024x24" node_modules/.bin/electron desktop/eastmoney-bridge-service.cjs`；systemd 可直接使用 `deploy/easy-stock-bridge.service.example`。
 
 **落地顺序建议：**
 
@@ -491,11 +492,11 @@ sudo apt-get install -y \
 
 ## 7. 后续开发建议拆分
 
-1. **后端 Origin 白名单/同源支持**（P0，小改动，含单测）
-2. **Web 认证方案落地**（P0/P1：反代认证文档化，或后端 Cookie 会话登录）
-3. **前端 API 基址支持相对路径 + 同源构建**（P1）
-4. **Linux 部署脚本与 systemd/Nginx 示例**（P1，可放入 `deploy/`）
-5. **东财无桌面桥降级实测报告 + 可选 headless Chromium 桥接服务**（P1/P2）
-6. **「市场与盯盘」关键接口 Linux 实机烟雾测试脚本**（P2，可复用现有 live tests）
+1. **后端 Origin 白名单/同源支持**（P0，小改动，含单测）— ✅ 已完成
+2. **Web 认证方案落地**（P0/P1：反代认证文档化；后端 Cookie 会话登录未做）— ✅ 反代方案已文档化
+3. **前端 API 基址支持相对路径 + 同源构建**（P1）— ✅ 已完成
+4. **Linux 部署脚本与 systemd/Nginx 示例**（P1，可放入 `deploy/`）— ✅ 已提供示例文件
+5. **东财无桌面桥降级实测报告 + 可选 headless Chromium 桥接服务**（P1/P2）— ✅ Electron + Xvfb 桥接服务已实现并含单测；服务器实机观察待做
+6. **「市场与盯盘」关键接口 Linux 实机烟雾测试脚本**（P2，可复用现有 live tests）— 待做
 
 以上文档基于当前分支 `pi` 源码分析，后续开发可直接按章节定位文件与改造点。
