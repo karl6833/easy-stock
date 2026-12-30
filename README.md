@@ -162,6 +162,8 @@
 | [使用帮助与模型配置](./docs/user-guide.md) | DeepSeek / Kimi 等 API Key 配置，以及雪球、淘股吧、知识星球登录与同步步骤 |
 | [消息通知配置](./docs/notifications.md) | 飞书与钉钉群机器人接入，定时复盘与持仓巡检自动推送 |
 | [Skill 添加与启用](./docs/skill-installation.md) | 添加自定义研究 Skill 与扩展本机能力 |
+| [Linux Web 部署与启停运维手册](./docs/web-deployment-operations.md) | 服务器端一键启停脚本、Electron/Xvfb 东财桥接、systemd + Nginx 常驻部署、验收测试与排障 |
+| [Linux Web 部署可行性分析](./docs/web-deployment-analysis.md) | 面向「市场与盯盘」的 Web 部署架构、东财 push2 / nid18 数据清单与改造记录 |
 | [开发者文档](./docs/development.md) | 源码运行、调试、测试与桌面端打包（模块说明见 [架构文档](./backend/docs/architecture.md)） |
 
 <details>
